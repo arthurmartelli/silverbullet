@@ -42,6 +42,7 @@ SilverBullet verifies the TLS certificates of servers it connects to, such as a 
 # Authentication
 These apply to every space and the [[Dashboard]]. Accounts and [[Authentication#API|API tokens]] are managed in the Dashboard.
 
+* `SB_API_TOKEN`: An [[Authentication#API|API token]] for an existing account, as `user:token`, such as one generated for a service deployed next to SilverBullet. The account keeps it as a token named `env`, replaced when the value changes and removed when the variable is unset. The token needs at least 32 characters.
 * `SB_LOCKOUT_LIMIT`: Specifies the number of failed login attempt before locking the user out (for a `SB_LOCKOUT_TIME` specified amount of seconds), defaults to `10`
 * `SB_LOCKOUT_TIME`: Specifies the amount of time (in seconds) a client will be blocked until attempting to log back in, defaults to `60`.
 * `SB_SESSION_DAYS`: How many days a browser session stays signed in without being used, defaults to `30`. Every visit extends it, so you stay signed in as long as you come back within this window. Sessions started with “Shared computer” end when the browser closes, or after 12 hours without use. See [[Authentication#Staying signed in]].

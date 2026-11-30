@@ -414,6 +414,16 @@ fn open_accounts(root: &Path) -> Result<(Arc<UserStore>, Arc<Authenticator>), St
         elapsed_ms = started.elapsed().as_millis(),
         "multi-space users loaded"
     );
+    let api_token = api_token_from_env()?;
+    store
+        .pin_token(
+            "env",
+            api_token.as_ref().map(|(u, t)| (u.as_str(), t.as_str())),
+        )
+        .map_err(|e| format!("could not keep SB_API_TOKEN: {e}"))?;
+    if let Some((username, _)) = &api_token {
+        tracing::info!(%username, "API token set from SB_API_TOKEN");
+    }
     // `users.json` holding `{}` is an accountless server: its spaces are
     // served as configured, and there is no Dashboard to log in to.
     if store.is_empty() {
@@ -526,6 +536,22 @@ fn spawn_client_gc(clients: Arc<ClientRegistry>, grants: Arc<GrantStore>) {
 /// The SSO provider from `SB_OIDC_ISSUER`, `SB_OIDC_CLIENT_ID` and
 /// `SB_OIDC_CENTRAL_ORIGIN`, with an optional `SB_OIDC_CLIENT_SECRET` and
 /// `SB_OIDC_BUTTON_LABEL`. Set, it replaces the Dashboard's at each start.
+/// `SB_API_TOKEN`, as `<user>:<token>`: an API token that account keeps,
+/// named `env`, so a server's clients can be deployed with their token. Unset,
+/// the token is removed.
+fn api_token_from_env() -> Result<Option<(String, String)>, String> {
+    let Some(value) = std::env::var("SB_API_TOKEN").ok().filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let (user, token) = value
+        .split_once(':')
+        .ok_or("SB_API_TOKEN must be in \"user:token\" form")?;
+    if token.len() < 32 {
+        return Err("SB_API_TOKEN's token needs at least 32 characters".into());
+    }
+    Ok(Some((user.to_string(), token.to_string())))
+}
+
 fn provider_from_env() -> Option<silverbullet_server::auth::oidc::config::ProviderConfig> {
     let var = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
     Some(silverbullet_server::auth::oidc::config::ProviderConfig {

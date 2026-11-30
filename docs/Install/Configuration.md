@@ -49,6 +49,7 @@ The environment variables below configure a **single-space** server. A fresh ins
 ## Authentication
 * `SB_USER` (single-space only): Sets single-user credentials, e.g. `SB_USER=pete:1234` allows you to login with username “pete” and password “1234”.
 * `SB_AUTH_TOKEN` (single-space only): Enables `Authorization: Bearer <token>` style authentication on the [[HTTP API]]. In multi-space mode this is replaced by per-account [[Dashboard#API tokens|API tokens]].
+* `SB_API_TOKEN` (multi-space only): An [[Dashboard#API tokens|API token]] for an existing account, as `user:token`, such as one generated for a service deployed next to SilverBullet. The account keeps it as a token named `env`, replaced when the value changes and removed when the variable is unset. The token needs at least 32 characters.
 * `SB_LOCKOUT_LIMIT`: Specifies the number of failed login attempt before locking the user out (for a `SB_LOCKOUT_TIME` specified amount of seconds), defaults to `10`
 * `SB_LOCKOUT_TIME`: Specifies the amount of time (in seconds) a client will be blocked until attempting to log back in, defaults to `60`.
 * `SB_REMEMBER_ME_HOURS`: Sets the session duration in hours when "Remember me" is checked during login, defaults to 7 days. Sessions where "Remember me" was left unchecked always last one week.

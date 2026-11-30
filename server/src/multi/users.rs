@@ -816,6 +816,50 @@ impl UserStore {
         Ok(plaintext)
     }
 
+    /// Make `token` (`(user, plaintext)`) the only token named `token_name`,
+    /// replacing an earlier value or holder, or remove every token of that
+    /// name when it's `None`. For a token kept from outside, such as the
+    /// environment; leaves the file alone when nothing changes.
+    pub fn pin_token(&self, token_name: &str, token: Option<(&str, &str)>) -> Result<(), String> {
+        let wanted = token.map(|(user, plaintext)| (user, hash_token(plaintext)));
+        let held: Vec<(String, String)> = self
+            .read()
+            .users
+            .iter()
+            .filter_map(|(name, u)| {
+                let entry = u.tokens.get(token_name)?;
+                Some((name.clone(), entry.token_hash.clone()))
+            })
+            .collect();
+        let in_place = match &wanted {
+            Some((user, hash)) => held == [(user.to_string(), hash.clone())],
+            None => held.is_empty(),
+        };
+        if in_place {
+            return Ok(());
+        }
+        self.mutate(|c| {
+            for u in c.users.values_mut() {
+                u.tokens.remove(token_name);
+            }
+            if let Some((user, token_hash)) = wanted {
+                let u = c
+                    .users
+                    .get_mut(user)
+                    .ok_or_else(|| format!("no such user {user:?}"))?;
+                if u.disabled {
+                    return Err("account is disabled".into());
+                }
+                let entry = TokenEntry {
+                    token_hash,
+                    created_at: now_rfc3339(),
+                };
+                u.tokens.insert(token_name.to_string(), entry);
+            }
+            Ok(())
+        })
+    }
+
     pub fn delete_token(&self, user: &str, token_name: &str) -> Result<(), String> {
         self.mutate(|c| {
             let u = c
@@ -1023,6 +1067,29 @@ mod tests {
         assert!(!raw.contains(&tok), "plaintext token must not be persisted");
         s.delete_token("ada", "provisioning").unwrap();
         assert!(s.resolve_token(&tok).is_none());
+    }
+
+    #[test]
+    fn a_pinned_token_follows_its_value_and_holder() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        s.create_user("bob", "pw123456", false, Profile::default())
+            .unwrap();
+        let first = "first-token-0123456789abcdefghijkl";
+        let second = "second-token-0123456789abcdefghijk";
+
+        s.pin_token("env", Some(("ada", first))).unwrap();
+        assert_eq!(s.resolve_token(first).as_deref(), Some("ada"));
+        let raw = std::fs::read_to_string(dir.path().join("users.json")).unwrap();
+        assert!(!raw.contains(first), "plaintext token must not be persisted");
+
+        s.pin_token("env", Some(("bob", second))).unwrap();
+        assert!(s.resolve_token(first).is_none());
+        assert_eq!(s.resolve_token(second).as_deref(), Some("bob"));
+
+        s.pin_token("env", None).unwrap();
+        assert!(s.resolve_token(second).is_none());
+        assert!(s.pin_token("env", Some(("nobody", first))).is_err());
     }
 
     #[test]

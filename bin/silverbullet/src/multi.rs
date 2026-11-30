@@ -73,6 +73,16 @@ pub async fn build_multi_stack(
         elapsed_ms = started.elapsed().as_millis(),
         "multi-space users loaded"
     );
+    let api_token = api_token_from_env()?;
+    store
+        .pin_token(
+            "env",
+            api_token.as_ref().map(|(u, t)| (u.as_str(), t.as_str())),
+        )
+        .map_err(|e| format!("could not keep SB_API_TOKEN: {e}"))?;
+    if let Some((username, _)) = &api_token {
+        tracing::info!(%username, "API token set from SB_API_TOKEN");
+    }
     let started = std::time::Instant::now();
     let authenticator = Arc::new(
         Authenticator::load_or_init_with_stamp_named(
@@ -292,6 +302,22 @@ fn provider_from_env() -> Option<silverbullet_server::auth::oidc::config::Provid
         workspace_domain: String::new(),
         button_label: var("SB_OIDC_BUTTON_LABEL").unwrap_or_else(|| "Sign in".into()),
     })
+}
+
+/// `SB_API_TOKEN`, as `<user>:<token>`: an API token that account keeps,
+/// named `env`, so a server's clients can be deployed with their token. Unset,
+/// the token is removed.
+fn api_token_from_env() -> Result<Option<(String, String)>, String> {
+    let Some(value) = std::env::var("SB_API_TOKEN").ok().filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    let (user, token) = value
+        .split_once(':')
+        .ok_or("SB_API_TOKEN must be in \"user:token\" form")?;
+    if token.len() < 32 {
+        return Err("SB_API_TOKEN's token needs at least 32 characters".into());
+    }
+    Ok(Some((user.to_string(), token.to_string())))
 }
 
 /// Enrollment at first SSO sign-in, from `SB_OIDC_ENROLL_GROUPS` and
